@@ -19,11 +19,30 @@ NURG|NIMP
 - N/A
 */
 
+//DOYXGEN CHEAT SHEET
+/*
+@brief
+@details
+@param[in]
+@param[out]
+@return 
+
+@author 
+@date
+*/
+
 static timer_callback_t timer_callback_gt [2][2] ={
     {NULL, NULL}, //G0 = {T0, T1}
     {NULL, NULL}  //G1 = {T0, T1}
 };
 
+/**
+ * @brief   Alimenta al WDT para evitar el reinicio de la tarjeta.
+ * @details Actualiza el registro de alimentación del WDT para evitar que la tarjeta se reinicie. 
+ *          El WDT del G1 queda a decisión del usuario, alimentar el WDT del G0 es indispensable si
+ *          el WDT no se deshabilita.
+ * @param[in]   timer_group     Grupo al cual se alimentará el WDT.
+ */
 static void hal_wdt_feed(avail_timer_groups_e_t timer_group){
     //Permitir escritura de WDT.
     REG32(TIMG_WDTWPROTECT_REG(timer_group)) = DISABLE_WDT_WRITE_PROTECTION;
@@ -63,23 +82,54 @@ void hal_timer11_isr(void*arg){
         timer_callback_gt [1][1]();
 }
 
+/**
+ * @brief       Habilitado de alarma del timer.
+ * @details     Se habilita la alarma del timer del grupo seleccionado, que es requisito para poder generar las interrupciones por timer.
+ * @param[in]   timer_group     Grupo de timers seleccionado.
+ * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
+ */
 void hal_timer_alarm_enable(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
     REG32(TIMG_CONFIG_REG (timer_group, timer_sel)) |= TIMG_ALARM_EN;
 }
 
+/**
+ * @brief       Habilitador de timer y su respectiva alarma.
+ * @details     Función que manda llamar la macrofunción para habilitar el conteo de un timer, además de activar la alarma correspondiente al mismo.
+ * @param[in]   timer_group     Grupo de timers seleccionado.
+ * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
+ */
 void hal_timer_start(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
     hal_timer_alarm_enable(timer_group, timer_sel);
     REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) |= TIMG_EN; //Habilitar el timer seleccionado del grupo.
 }
 
+/**
+ * @brief       Detiene el timer especificado.
+ * @details     Función que manda llamar la macrofunción para detener el conteo de un timer, no se desactiva la alarma correspondiente al mismo.
+ * @param[in]   timer_group     Grupo de timers seleccionado.
+ * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
+ */
 void hal_timer_stop(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
     REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) &= ~TIMG_EN; //Detener timer seleccionado del grupo.
 }
 
+/**
+ * @brief       Se hace un CLEAR de la interrupción del timer.
+ * @details     Función que manda llamar la macrofunción para limpiar la interrupción del timer específicado.
+ * @param[in]   timer_group     Grupo de timers seleccionado.
+ * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
+ */
 void hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
     REG32(TIMG_INT_CLR_REG(timer_group)) = TIMG_INT_T_BIT(timer_sel); //Limpiar interrupción del timer.
 }
 
+/**
+ * @brief       Reinicio de la cuenta de un timer, sin detener el timer.
+ * @details     La función manda detener el timer, carga un valor de cuenta como el punto de partida del restart, limpia las interrupciones, habilita la alarma e inicia la cuenta del timer.
+ * @param[in]   timer_group     Grupo de timers seleccionado.
+ * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
+ * @param[in]   time_toLoad     Tiempo a cargar para el restart del timer.
+ */
 void hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
     hal_timer_stop(timer_group, timer_sel); //Detener el timer del grupo antes de cargar valor.
     REG32(TIMG_LOADLO_REG (timer_group, timer_sel)) = (uint32_t)(time_toLoad & 0xFFFFFFFF); //Máscara para extraer los 32 LSB de uint64_t.
@@ -89,6 +139,13 @@ void hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGroups_
     hal_timer_start(timer_group, timer_sel);
 }
 
+/**
+ * @brief       Reinicio de la cuenta de un timer, deteniendo el timer.
+ * @details     La función detiene el timer, carga un valor como punto de partida, limpia la interrupción, habilita la alarma y mantiene el contador detenido.
+ * @param[in]   timer_group     Grupo de timers seleccionado.
+ * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
+ * @param[in]   time_toLoad     Tiempo a cargar para el reset del timer.
+ */
 void hal_timer_reset(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
     hal_timer_stop(timer_group, timer_sel); //Detener el timer del grupo antes de cargar valor.
     REG32(TIMG_LOADLO_REG (timer_group, timer_sel)) = (uint32_t)(time_toLoad & 0xFFFFFFFF); //Máscara para extraer los 32 LSB de uint64_t.

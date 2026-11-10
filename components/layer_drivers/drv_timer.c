@@ -23,6 +23,7 @@ static uint64_t saved_reset_times[4];
 
 intr_handle_t timer_free_handles[4];
 
+
 static void sort_group_and_timer(hal_avail_timers_e selected_timer, avail_timer_groups_e_t*group_ptr_out, avail_timer_inGroups_e_t* timer_ptr_out){
     //Timer 1 y 2 de la app son de G0, Timer 3 y 4 son de G1
     *group_ptr_out = ((selected_timer == TIMER1 || selected_timer == TIMER2)? G0 : G1);
