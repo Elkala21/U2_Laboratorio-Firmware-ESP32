@@ -1,5 +1,5 @@
 #include "hal_timer.h"
-
+#include "esp_attr.h"
 /*
 TO-DO LIST:
 URG|IMP
@@ -36,6 +36,11 @@ static timer_callback_t timer_callback_gt [2][2] ={
     {NULL, NULL}  //G1 = {T0, T1}
 };
 
+static const int timer_intr_source[2][2] = {
+    {ETS_TG0_T0_LEVEL_INTR_SOURCE, ETS_TG0_T1_LEVEL_INTR_SOURCE},
+    {ETS_TG1_T0_LEVEL_INTR_SOURCE, ETS_TG1_T1_LEVEL_INTR_SOURCE}
+};
+
 /**
  * @brief   Alimenta al WDT para evitar el reinicio de la tarjeta.
  * @details Actualiza el registro de alimentación del WDT para evitar que la tarjeta se reinicie. 
@@ -54,33 +59,21 @@ static void hal_wdt_feed(avail_timer_groups_e_t timer_group){
     REG32(TIMG_WDTWPROTECT_REG(timer_group)) = ENABLE_WDT_WRITE_PROTECTION;
 }
 
-void hal_timer00_isr(void*arg){
-    /*Ejecución pre-callback*/
+static void IRAM_ATTR hal_timer_isr_handler(avail_timer_groups_e_t g, avail_timer_inGroups_e_t t){
+    REG32(TIMG_INT_CLR_REG(g)) = TIMG_INT_T_BIT(t); //Limpiar INT por nivel.
 
-    /*Callback*/
-    if(timer_callback_gt[0][0] != NULL) //Si existe un puntero a función, mandarlo llamar.
-        timer_callback_gt [0][0]();
+    //Rearmar la alarma si tiene autoreload.
+    if(REG32(TIMG_CONFIG_REG(g,t)) & TIMG_AUTORELOAD)
+        REG32(TIMG_CONFIG_REG(g,t)) |= TIMG_ALARM_EN;
     
-    /*Ejecución post-callback*/
+    if(timer_callback_gt[g][t] != NULL)
+        timer_callback_gt[g][t]();
 }
 
-void hal_timer01_isr(void*arg){
-    /*Puntero a función específicado por el usuario desde app main*/
-    if(timer_callback_gt[0][1] != NULL) //Si existe un puntero a función, mandarlo llamar.
-        timer_callback_gt [0][1]();
-}
-
-void hal_timer10_isr(void*arg){
-    /*Puntero a función específicado por el usuario desde app main*/
-    if(timer_callback_gt[1][0] != NULL) //Si existe un puntero a función, mandarlo llamar.
-        timer_callback_gt [1][0]();
-}
-
-void hal_timer11_isr(void*arg){
-    /*Puntero a función específicado por el usuario desde app main*/
-    if(timer_callback_gt[1][1] != NULL) //Si existe un puntero a función, mandarlo llamar.
-        timer_callback_gt [1][1]();
-}
+void IRAM_ATTR hal_timer00_isr(void*arg){ hal_timer_isr_handler(G0,T0);}
+void IRAM_ATTR hal_timer01_isr(void*arg){ hal_timer_isr_handler(G0,T1);}
+void IRAM_ATTR hal_timer10_isr(void*arg){ hal_timer_isr_handler(G1,T0);}
+void IRAM_ATTR hal_timer11_isr(void*arg){ hal_timer_isr_handler(G1,T1);}
 
 /**
  * @brief       Habilitado de alarma del timer.
