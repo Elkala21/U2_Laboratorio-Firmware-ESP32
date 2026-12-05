@@ -6,6 +6,10 @@
 typedef enum {G0, G1} avail_timer_groups_e_t;
 typedef enum {T0, T1} avail_timer_inGroups_e_t;
 
+/* G0T0 Que se reserva para la base de tiempo general. No se asigna a usuarios en el HIGH-LAYER. */
+#define HAL_MASTER_TIMER_GROUP  G0
+#define HAL_MASTER_TIMER_SEL    T0
+
 typedef void(*timer_callback_t)(void); //Puntero a función sin valor de retorno ni parámetros.
 
 /*Inicio de estructura de configuración del timer (WIP)*/
@@ -35,3 +39,11 @@ void hal_timer_reset(avail_timer_groups_e_t, avail_timer_inGroups_e_t, uint64_t)
 void hal_timer_configure(avail_timer_groups_e_t, avail_timer_inGroups_e_t, timer_config_t);
 
 void hal_timer_get_time_us(avail_timer_groups_e_t, avail_timer_inGroups_e_t, uint64_t*);
+
+void hal_master_timer_get_time_us(uint64_t*);
+
+void hal_delay_us_ticks(uint64_t);
+
+void hal_delay_ms_ticks(uint64_t);
+
+void hal_delay_s_ticks(uint64_t);

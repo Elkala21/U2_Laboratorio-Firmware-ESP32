@@ -185,13 +185,13 @@ void hal_timer_get_time_us(avail_timer_groups_e_t timer_group, avail_timer_inGro
 }
 
 void hal_master_timer_get_time_us(uint64_t*time_read_ptr_out){
-    hal_timer_get_time_us(G0, T1, time_read_ptr_out);
+    hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, time_read_ptr_out);
 }
 
 void hal_delay_us_ticks(uint64_t delay_us_ticks){
     //Revisar en que parte del timer iniciamos la cuenta para el delay
     uint64_t count_start_point = 0;
-    hal_timer_get_time_us(G0,T1, &count_start_point); //Obtener el tiempo del timer general al que se inicio el delay.
+    hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP,HAL_MASTER_TIMER_SEL, &count_start_point); //Obtener el tiempo del timer general al que se inicio el delay.
 
     //Variable a cambiar para ir revisando el tiempo transcurrido durante el delay
     uint64_t current_time = count_start_point;
@@ -200,7 +200,7 @@ void hal_delay_us_ticks(uint64_t delay_us_ticks){
     uint64_t last_wdt_feed = count_start_point;
 
     while(delay_us_ticks > (current_time - count_start_point)){
-        hal_timer_get_time_us(G0,T1, &current_time);
+        hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP,HAL_MASTER_TIMER_SEL, &current_time);
         if(current_time-last_wdt_feed >= 20000){
             last_wdt_feed = current_time;
             hal_wdt_feed(G0);

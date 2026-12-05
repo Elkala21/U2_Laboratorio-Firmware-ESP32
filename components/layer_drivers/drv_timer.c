@@ -57,9 +57,8 @@ void set_base_timer(){
 
 uint64_t get_millis(){
     uint64_t return_time = 0;
-    hal_timer_get_time_us(G0,T0, &return_time);
-    return_time = return_time/1000;
-    return return_time;
+    hal_master_timer_get_time_us(&return_time);
+    return (return_time/1000);
 }
 
 void drv_stop_timer(hal_avail_timers_e selected_timer){
