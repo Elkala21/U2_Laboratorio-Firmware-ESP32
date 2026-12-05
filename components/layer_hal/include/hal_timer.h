@@ -1,3 +1,10 @@
+#ifndef HAL_TIMER_H
+#define HAL_TIMER_H
+
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+
 #include "esp_intr_alloc.h"
 #include "esp_intr_types.h"
 #include "soc/interrupts.h"
@@ -47,3 +54,5 @@ void hal_delay_us_ticks(uint64_t);
 void hal_delay_ms_ticks(uint64_t);
 
 void hal_delay_s_ticks(uint64_t);
+
+#endif

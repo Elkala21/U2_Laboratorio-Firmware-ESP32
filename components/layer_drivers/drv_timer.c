@@ -16,12 +16,10 @@ NURG|NIMP
 */
 
 #define TICK_US_DIVIDER 80
-typedef enum {TIMER1, TIMER2, TIMER3, TIMER4}   hal_avail_timers_e;
-typedef enum {DISABLED, ENABLED}                hal_autoreload_e;
 
 static uint64_t saved_reset_times[4];
 
-intr_handle_t timer_free_handles[4];
+static intr_handle_t timer_free_handles[4];
 
 
 static void sort_group_and_timer(hal_avail_timers_e selected_timer, avail_timer_groups_e_t*group_ptr_out, avail_timer_inGroups_e_t* timer_ptr_out){
