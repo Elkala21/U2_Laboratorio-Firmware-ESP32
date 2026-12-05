@@ -117,6 +117,22 @@ void hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGroups_
 }
 
 /**
+ * @brief Cargar el contador en el timer, así como valor de alarma.
+ * @details Ascendente: Cargar 0 en LO-HI y alarma en time_toLoad. Descendente: cargar time_toLoad en LO-HI y alarma en 0.
+ */
+ static void hal_timer_load_timer(avail_timer_groups_e_t g, avail_timer_inGroups_e_t t, uint64_t time_toLoad, bool is_ascending){
+    uint64_t load_value  = is_ascending ? 0 : time_toLoad;
+    uint64_t alarm_value = is_ascending ? time_toLoad : 0;
+
+    REG32(TIMG_LOADLO_REG (g, t)) = (uint32_t)(load_value & 0xFFFFFFFF); //Máscara para extraer los 32 LSB de uint64_t.
+    REG32(TIMG_LOADHI_REG (g, t)) = (uint32_t)(load_value >> 32); //Corrimiento para extraer los 32 MSB de uint64_t.
+    REG32(TIMG_LOAD_REG   (g, t)) = 1; //Cargar HI-LO REG.
+
+    REG32(TIMG_ALARMLO_REG(g, t)) = (uint32_t)(alarm_value & 0xFFFFFFFF);
+    REG32(TIMG_ALARMHI_REG(g, t)) = (uint32_t)(alarm_value >> 32);
+ }
+
+/**
  * @brief       Reinicio de la cuenta de un timer, sin detener el timer.
  * @details     La función manda detener el timer, carga un valor de cuenta como el punto de partida del restart, limpia las interrupciones, habilita la alarma e inicia la cuenta del timer.
  * @param[in]   timer_group     Grupo de timers seleccionado.
@@ -125,10 +141,10 @@ void hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGroups_
  */
 void hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
     hal_timer_stop(timer_group, timer_sel); //Detener el timer del grupo antes de cargar valor.
-    REG32(TIMG_LOADLO_REG (timer_group, timer_sel)) = (uint32_t)(time_toLoad & 0xFFFFFFFF); //Máscara para extraer los 32 LSB de uint64_t.
-    REG32(TIMG_LOADHI_REG (timer_group, timer_sel)) = (uint32_t)(time_toLoad >> 32); //Corrimiento para extraer los 32 MSB de uint64_t.
-    REG32(TIMG_LOAD_REG   (timer_group, timer_sel)) = 1; //Cargar HI-LO REG
+    bool is_ascending = (REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) & TIMG_INCREASE);
+    hal_timer_load_timer(timer_group, timer_sel, time_toLoad, is_ascending);
     hal_timer_clr_int(timer_group, timer_sel); //Limpiar interrupción del timer.
+    hal_timer_alarm_enable(timer_group, timer_sel);
     hal_timer_start(timer_group, timer_sel);
 }
 
@@ -141,9 +157,8 @@ void hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGroups_
  */
 void hal_timer_reset(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
     hal_timer_stop(timer_group, timer_sel); //Detener el timer del grupo antes de cargar valor.
-    REG32(TIMG_LOADLO_REG (timer_group, timer_sel)) = (uint32_t)(time_toLoad & 0xFFFFFFFF); //Máscara para extraer los 32 LSB de uint64_t.
-    REG32(TIMG_LOADHI_REG (timer_group, timer_sel)) = (uint32_t)(time_toLoad >> 32); //Corrimiento para extraer los 32 MSB de uint64_t.
-    REG32(TIMG_LOAD_REG   (timer_group, timer_sel)) = 1; //Cargar HI-LO REG
+    bool is_ascending = (REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) & TIMG_INCREASE);
+    hal_timer_load_timer(timer_group, timer_sel, time_toLoad, is_ascending);
     hal_timer_clr_int(timer_group, timer_sel); //Limpiar interrupción del timer.
     hal_timer_alarm_enable(timer_group, timer_sel);
 }
