@@ -157,11 +157,26 @@ void hal_timer_reset(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_
 
 void hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, timer_config_t config_struct){
     REG32(TIMG_CONFIG_REG (timer_group, timer_sel))&= ~TIMG_EN; //Detener el timer del grupo antes de cargar valor.
-    REG32(TIMG_LOADLO_REG (timer_group, timer_sel)) = (uint32_t)(config_struct.timer_ticks & 0xFFFFFFFF); //Máscara para extraer los 32 LSB de uint64_t.
-    REG32(TIMG_LOADHI_REG (timer_group, timer_sel)) = (uint32_t)(config_struct.timer_ticks >> 32); //Corrimiento para extraer los 32 MSB de uint64_t.
+
+    uint64_t load_value     = (config_struct.ascending_count) ? 0 : config_struct.timer_ticks;
+    uint64_t alarm_value    = (config_struct.ascending_count) ? config_struct.timer_ticks : 0;
+
+    REG32(TIMG_LOADLO_REG (timer_group, timer_sel)) = (uint32_t)(load_value & 0xFFFFFFFF); //Máscara para extraer los 32 LSB de uint64_t.
+    REG32(TIMG_LOADHI_REG (timer_group, timer_sel)) = (uint32_t)(load_value >> 32); //Corrimiento para extraer los 32 MSB de uint64_t.
     REG32(TIMG_LOAD_REG   (timer_group, timer_sel)) = 1; //Cargar HI-LO REG
+
+    REG32(TIMG_ALARMLO_REG(timer_group, timer_sel)) = (uint32_t)(alarm_value & 0xFFFFFFFF);
+    REG32(TIMG_ALARMHI_REG(timer_group, timer_sel)) = (uint32_t)(alarm_value >> 32);
+
     hal_timer_clr_int(timer_group, timer_sel); //Limpiar interrupción del timer.
-    REG32(TIMG_CONFIG_REG (timer_group, timer_sel))|= TIMG_DIVIDER_VAL(config_struct.divider); //CREAR UNA LIMPIEZA PREVIA DE LOS BITS EN PRESCALER (Creo que no se requiere, ya se hace aqui)
+
+    //Rutina para cargar la configuración del registro config.
+    uint32_t cfg = REG32(TIMG_CONFIG_REG(timer_group, timer_sel));
+    cfg &= ~(TIMG_EN | TIMG_INCREASE | TIMG_AUTORELOAD | TIMG_ALARM_EN | TIMG_EDGE_INT_EN | TIMG_DIVIDER_FIELD_MASK); //Limpiar config previo.
+    cfg |= TIMG_LEVEL_INT_EN | TIMG_DIVIDER_VAL(config_struct.divider); //Cargar config nuevo.
+    if(config_struct.ascending_count)   cfg |= TIMG_INCREASE;
+    if(config_struct.autoreload)        cfg |= TIMG_AUTORELOAD;
+    REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) = cfg;
 
     //Arreglo de los timers disponibles para ISRs
     intr_handler_t selected_timer_isr[2][2] ={

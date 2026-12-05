@@ -66,5 +66,6 @@
 #define TIMG_DIVIDER_SHIFT          13
 #define TIMG_DIVIDER_MASK           0xFFFFUL                            /* mask before shifting */
 #define TIMG_DIVIDER_VAL(X)         (((X) & TIMG_DIVIDER_MASK) << TIMG_DIVIDER_SHIFT)  /* mask in register position */
+#define TIMG_DIVIDER_FIELD_MASK     (TIMG_DIVIDER_MASK << TIMG_DIVIDER_SHIFT)
 /* TIMER_REGS_H */
 #endif 
