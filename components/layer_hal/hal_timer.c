@@ -183,7 +183,25 @@ void hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inGroup
         {hal_timer10_isr, hal_timer11_isr}
     };
 
-    //Reservar el puntero a la función de interrupción del timer correspondiente al grupo y timer seleccionados.
+    //Liberar ISR previamente reservadas.
+    if(config_struct.free_handle != NULL && *config_struct.free_handle != NULL){
+        esp_intr_free(*config_struct.free_handle);
+        *config_struct.free_handle = NULL;
+    }
+
+    //No admitir ISRs ni callbacks en el master timer.
+    bool is_master = (timer_group == HAL_MASTER_TIMER_GROUP && timer_sel == HAL_MASTER_TIMER_SEL);
+    bool use_isr   = ((config_struct.callback_func != NULL) && !is_master);
+
+    timer_callback_gt[timer_group][timer_sel] = use_isr ? config_struct.callback_func : NULL;
+
+    if(use_isr){
+        esp_intr_alloc(timer_intr_source[timer_group][timer_sel], ESP_INTR_FLAG_IRAM, selected_timer_isr[timer_group][timer_sel], NULL, config_struct.free_handle);
+        REG32(TIMG_INT_ENA_REG(timer_group)) |= TIMG_INT_T_BIT(timer_sel);   //Habilitar interrupción del timer.
+    } else {
+        REG32(TIMG_INT_ENA_REG(timer_group)) &= ~TIMG_INT_T_BIT(timer_sel);  //G0T0 Sin callback: sin interrupción.
+    }
+
     esp_intr_alloc(config_struct.intr_source, ESP_INTR_FLAG_IRAM, selected_timer_isr[timer_group][timer_sel], NULL, config_struct.free_handle);
     timer_callback_gt[timer_group][timer_sel] = config_struct.callback_func;
 }
