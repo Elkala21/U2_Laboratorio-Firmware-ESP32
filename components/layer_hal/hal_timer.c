@@ -92,7 +92,9 @@ void IRAM_ATTR hal_timer11_isr(void*arg){ hal_timer_isr_handler(G1,T1);}
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  */
 fw_err_t hal_timer_alarm_enable(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
+    HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
     REG32(TIMG_CONFIG_REG (timer_group, timer_sel)) |= TIMG_ALARM_EN;
+    return FW_OK;
 }
 
 /**
@@ -102,8 +104,11 @@ fw_err_t hal_timer_alarm_enable(avail_timer_groups_e_t timer_group, avail_timer_
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  */
 fw_err_t hal_timer_start(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
+    if(HAL_IS_MASTER(timer_group, timer_sel)) master_timer_running = true;
+    HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
     hal_timer_alarm_enable(timer_group, timer_sel);
     REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) |= TIMG_EN; //Habilitar el timer seleccionado del grupo.
+    return FW_OK;
 }
 
 /**
@@ -113,7 +118,10 @@ fw_err_t hal_timer_start(avail_timer_groups_e_t timer_group, avail_timer_inGroup
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  */
 fw_err_t hal_timer_stop(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
+    if(HAL_IS_MASTER(timer_group, timer_sel)) master_timer_running = false;
+    HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
     REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) &= ~TIMG_EN; //Detener timer seleccionado del grupo.
+    return FW_OK;
 }
 
 /**
@@ -123,7 +131,9 @@ fw_err_t hal_timer_stop(avail_timer_groups_e_t timer_group, avail_timer_inGroups
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  */
 fw_err_t hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
+    HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
     REG32(TIMG_INT_CLR_REG(timer_group)) = TIMG_INT_T_BIT(timer_sel); //Limpiar interrupción del timer.
+    return FW_OK;
 }
 
 /**
@@ -150,12 +160,15 @@ fw_err_t hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGro
  * @param[in]   time_toLoad     Tiempo a cargar para el restart del timer.
  */
 fw_err_t hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
+    HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
+    if(time_toLoad == 0) return FW_ERR_INVALID_ARG; //tiempo nulo
     hal_timer_stop(timer_group, timer_sel); //Detener el timer del grupo antes de cargar valor.
     bool is_ascending = (REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) & TIMG_INCREASE);
     hal_timer_load_timer(timer_group, timer_sel, time_toLoad, is_ascending);
     hal_timer_clr_int(timer_group, timer_sel); //Limpiar interrupción del timer.
     hal_timer_alarm_enable(timer_group, timer_sel);
-    hal_timer_start(timer_group, timer_sel);
+
+    return hal_timer_start(timer_group, timer_sel);
 }
 
 /**
@@ -166,15 +179,37 @@ fw_err_t hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGro
  * @param[in]   time_toLoad     Tiempo a cargar para el reset del timer.
  */
 fw_err_t hal_timer_reset(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
+    HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
+    if(time_toLoad == 0) return FW_ERR_INVALID_ARG; //Periodo nulo
     hal_timer_stop(timer_group, timer_sel); //Detener el timer del grupo antes de cargar valor.
     bool is_ascending = (REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) & TIMG_INCREASE);
     hal_timer_load_timer(timer_group, timer_sel, time_toLoad, is_ascending);
     hal_timer_clr_int(timer_group, timer_sel); //Limpiar interrupción del timer.
-    hal_timer_alarm_enable(timer_group, timer_sel);
+    
+    return hal_timer_alarm_enable(timer_group, timer_sel);
 }
 
 fw_err_t hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, timer_config_t config_struct){
+    //Revisión de errores
+    HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
+    if(config_struct.divider < 2)       
+        return FW_ERR_INVALID_ARG;
+    if(config_struct.timer_ticks == 0)  
+        return FW_ERR_INVALID_ARG;
+    if(config_struct.autoreload > 1)    
+        return FW_ERR_INVALID_ARG;
+
+    bool is_master = HAL_IS_MASTER(timer_group, timer_sel);
+    bool use_isr   = (config_struct.callback_func != NULL);
+    if(is_master && use_isr)                         
+        return FW_ERR_NOT_SUPPORTED; //El timer general no admite ISR.
+    if(use_isr && config_struct.free_handle == NULL) 
+        return FW_ERR_INVALID_ARG;   //Sin handle no se podría liberar después.
+
+    //Bloque principal
     REG32(TIMG_CONFIG_REG (timer_group, timer_sel))&= ~TIMG_EN; //Detener el timer del grupo antes de cargar valor.
+
+    if(is_master) master_timer_running = false; //Queda detenido hasta que se llame hal_timer_start.
 
     hal_timer_load_timer(timer_group, timer_sel, config_struct.timer_ticks, config_struct.ascending_count);
     hal_timer_clr_int(timer_group, timer_sel); //Limpiar interrupción del timer.
@@ -199,41 +234,49 @@ fw_err_t hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inG
         *config_struct.free_handle = NULL;
     }
 
-    //No admitir ISRs ni callbacks en el master timer.
-    bool is_master = (timer_group == HAL_MASTER_TIMER_GROUP && timer_sel == HAL_MASTER_TIMER_SEL);
-    bool use_isr   = ((config_struct.callback_func != NULL) && !is_master);
-
-    timer_callback_gt[timer_group][timer_sel] = use_isr ? config_struct.callback_func : NULL;
+    timer_callback_gt[timer_group][timer_sel] = config_struct.callback_func;
 
     if(use_isr){
-        esp_intr_alloc(timer_intr_source[timer_group][timer_sel], ESP_INTR_FLAG_IRAM, selected_timer_isr[timer_group][timer_sel], NULL, config_struct.free_handle);
+        fw_err_t err = esp_intr_alloc(timer_intr_source[timer_group][timer_sel], ESP_INTR_FLAG_IRAM,
+                                      selected_timer_isr[timer_group][timer_sel], NULL, config_struct.free_handle);
+        if(err != FW_OK){
+            timer_callback_gt[timer_group][timer_sel] = NULL;
+            *config_struct.free_handle = NULL;
+            REG32(TIMG_INT_ENA_REG(timer_group)) &= ~TIMG_INT_T_BIT(timer_sel);
+            return err;
+        }
         REG32(TIMG_INT_ENA_REG(timer_group)) |= TIMG_INT_T_BIT(timer_sel);   //Habilitar interrupción del timer.
     } else {
-        REG32(TIMG_INT_ENA_REG(timer_group)) &= ~TIMG_INT_T_BIT(timer_sel);  //G0T0 Sin callback: sin interrupción.
+        REG32(TIMG_INT_ENA_REG(timer_group)) &= ~TIMG_INT_T_BIT(timer_sel);  //G0T0 es sin callback ni interrupt.
     }
-
-    esp_intr_alloc(config_struct.intr_source, ESP_INTR_FLAG_IRAM, selected_timer_isr[timer_group][timer_sel], NULL, config_struct.free_handle);
-    timer_callback_gt[timer_group][timer_sel] = config_struct.callback_func;
+    return FW_OK;
 }
 
 
 
 fw_err_t hal_timer_get_time_us(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t*time_read_ptr_out){
+    HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
+    if(time_read_ptr_out == NULL) return FW_ERR_INVALID_ARG;
+
     REG32(TIMG_UPDATE_REG(timer_group, timer_sel)) = 1;
     uint32_t MSB = (REG32(TIMG_HI_REG(timer_group, timer_sel))); //Obtener los 32 bits mas altos del timer
     uint32_t LSB = (REG32(TIMG_LO_REG(timer_group, timer_sel))); //Obtener los 32 bits más bajos del timer
     
     *time_read_ptr_out =  (((uint64_t)MSB<<32)|((uint64_t)LSB)); //Retornar los 64 bits al puntero.
+    return FW_OK;
 }
 
 fw_err_t hal_master_timer_get_time_us(uint64_t*time_read_ptr_out){
-    hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, time_read_ptr_out);
+    if(!master_timer_running) return FW_ERR_INVALID_STATE;
+    return hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, time_read_ptr_out);
 }
 
 fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
     //Revisar en que parte del timer iniciamos la cuenta para el delay
     uint64_t count_start_point = 0;
-    hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP,HAL_MASTER_TIMER_SEL, &count_start_point); //Obtener el tiempo del timer general al que se inicio el delay.
+
+    fw_err_t err = hal_master_timer_get_time_us(&count_start_point);
+    if(err != FW_OK) return err; //retornaría que el master timer no está iniciado
 
     //Variable a cambiar para ir revisando el tiempo transcurrido durante el delay
     uint64_t current_time = count_start_point;
@@ -242,26 +285,31 @@ fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
     uint64_t last_wdt_feed = count_start_point;
 
     while(delay_us_ticks > (current_time - count_start_point)){
-        hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP,HAL_MASTER_TIMER_SEL, &current_time);
+        err = hal_master_timer_get_time_us(&current_time)
         if(current_time-last_wdt_feed >= 20000){
             last_wdt_feed = current_time;
             hal_wdt_feed(G0);
         }
     }
+    return FW_OK;
 }
 
 fw_err_t hal_delay_ms_ticks(uint64_t delay_ms){
     uint64_t current_ms = 0;
-    while(current_ms < delay_ms){
-        hal_delay_us_ticks(1000);
+    fw_err_t err = FW_OK;
+    while((current_secs < delay_s) && (err == FW_OK)){
+        err = hal_delay_us_ticks(1000);
         current_ms++;
     }
+    return err;
 }
 
-fw_err_t hal_delay_s_ticks(uint64_t delay_s_ticks){
+fw_err_t hal_delay_s_ticks(uint64_t delay_s){
     uint64_t current_secs = 0;
-    while(current_secs < delay_s_ticks){
-        hal_delay_ms_ticks(1000);
+    fw_err_t err = FW_OK;
+    while((current_secs < delay_s) && (err == FW_OK)){
+        err = hal_delay_ms_ticks(1000);
         current_secs++;
     }
+    return err;
 }
