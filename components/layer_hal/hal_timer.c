@@ -81,7 +81,7 @@ void IRAM_ATTR hal_timer11_isr(void*arg){ hal_timer_isr_handler(G1,T1);}
  * @param[in]   timer_group     Grupo de timers seleccionado.
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  */
-void hal_timer_alarm_enable(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
+fw_err_t hal_timer_alarm_enable(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
     REG32(TIMG_CONFIG_REG (timer_group, timer_sel)) |= TIMG_ALARM_EN;
 }
 
@@ -91,7 +91,7 @@ void hal_timer_alarm_enable(avail_timer_groups_e_t timer_group, avail_timer_inGr
  * @param[in]   timer_group     Grupo de timers seleccionado.
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  */
-void hal_timer_start(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
+fw_err_t hal_timer_start(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
     hal_timer_alarm_enable(timer_group, timer_sel);
     REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) |= TIMG_EN; //Habilitar el timer seleccionado del grupo.
 }
@@ -102,7 +102,7 @@ void hal_timer_start(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_
  * @param[in]   timer_group     Grupo de timers seleccionado.
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  */
-void hal_timer_stop(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
+fw_err_t hal_timer_stop(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
     REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) &= ~TIMG_EN; //Detener timer seleccionado del grupo.
 }
 
@@ -112,7 +112,7 @@ void hal_timer_stop(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t
  * @param[in]   timer_group     Grupo de timers seleccionado.
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  */
-void hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
+fw_err_t hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel){
     REG32(TIMG_INT_CLR_REG(timer_group)) = TIMG_INT_T_BIT(timer_sel); //Limpiar interrupción del timer.
 }
 
@@ -139,7 +139,7 @@ void hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGroups_
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  * @param[in]   time_toLoad     Tiempo a cargar para el restart del timer.
  */
-void hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
+fw_err_t hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
     hal_timer_stop(timer_group, timer_sel); //Detener el timer del grupo antes de cargar valor.
     bool is_ascending = (REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) & TIMG_INCREASE);
     hal_timer_load_timer(timer_group, timer_sel, time_toLoad, is_ascending);
@@ -155,7 +155,7 @@ void hal_timer_restart(avail_timer_groups_e_t timer_group, avail_timer_inGroups_
  * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
  * @param[in]   time_toLoad     Tiempo a cargar para el reset del timer.
  */
-void hal_timer_reset(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
+fw_err_t hal_timer_reset(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t time_toLoad){
     hal_timer_stop(timer_group, timer_sel); //Detener el timer del grupo antes de cargar valor.
     bool is_ascending = (REG32(TIMG_CONFIG_REG(timer_group, timer_sel)) & TIMG_INCREASE);
     hal_timer_load_timer(timer_group, timer_sel, time_toLoad, is_ascending);
@@ -163,7 +163,7 @@ void hal_timer_reset(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_
     hal_timer_alarm_enable(timer_group, timer_sel);
 }
 
-void hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, timer_config_t config_struct){
+fw_err_t hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, timer_config_t config_struct){
     REG32(TIMG_CONFIG_REG (timer_group, timer_sel))&= ~TIMG_EN; //Detener el timer del grupo antes de cargar valor.
 
     hal_timer_load_timer(timer_group, timer_sel, config_struct.timer_ticks, config_struct.ascending_count);
@@ -208,7 +208,7 @@ void hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inGroup
 
 
 
-void hal_timer_get_time_us(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t*time_read_ptr_out){
+fw_err_t hal_timer_get_time_us(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t*time_read_ptr_out){
     REG32(TIMG_UPDATE_REG(timer_group, timer_sel)) = 1;
     uint32_t MSB = (REG32(TIMG_HI_REG(timer_group, timer_sel))); //Obtener los 32 bits mas altos del timer
     uint32_t LSB = (REG32(TIMG_LO_REG(timer_group, timer_sel))); //Obtener los 32 bits más bajos del timer
@@ -216,11 +216,11 @@ void hal_timer_get_time_us(avail_timer_groups_e_t timer_group, avail_timer_inGro
     *time_read_ptr_out =  (((uint64_t)MSB<<32)|((uint64_t)LSB)); //Retornar los 64 bits al puntero.
 }
 
-void hal_master_timer_get_time_us(uint64_t*time_read_ptr_out){
+fw_err_t hal_master_timer_get_time_us(uint64_t*time_read_ptr_out){
     hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, time_read_ptr_out);
 }
 
-void hal_delay_us_ticks(uint64_t delay_us_ticks){
+fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
     //Revisar en que parte del timer iniciamos la cuenta para el delay
     uint64_t count_start_point = 0;
     hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP,HAL_MASTER_TIMER_SEL, &count_start_point); //Obtener el tiempo del timer general al que se inicio el delay.
@@ -240,7 +240,7 @@ void hal_delay_us_ticks(uint64_t delay_us_ticks){
     }
 }
 
-void hal_delay_ms_ticks(uint64_t delay_ms){
+fw_err_t hal_delay_ms_ticks(uint64_t delay_ms){
     uint64_t current_ms = 0;
     while(current_ms < delay_ms){
         hal_delay_us_ticks(1000);
@@ -248,7 +248,7 @@ void hal_delay_ms_ticks(uint64_t delay_ms){
     }
 }
 
-void hal_delay_s_ticks(uint64_t delay_s_ticks){
+fw_err_t hal_delay_s_ticks(uint64_t delay_s_ticks){
     uint64_t current_secs = 0;
     while(current_secs < delay_s_ticks){
         hal_delay_ms_ticks(1000);
