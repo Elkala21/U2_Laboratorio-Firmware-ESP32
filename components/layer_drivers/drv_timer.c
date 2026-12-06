@@ -56,7 +56,17 @@ void drv_configure_timer(hal_avail_timers_e selected_timer, uint64_t time_us, ha
 }
 
 void set_base_timer(){
-    drv_configure_timer(TIMER1, 0xFFFFFFFF, ENABLED, true, NULL);
+    timer_config_t config_struct = {
+        .timer_ticks        = UINT64_MAX,
+        .autoreload         = 0,
+        .divider            = TICK_US_DIVIDER,
+        .ascending_count    = true,
+        .callback_func      = NULL,
+        .free_handle        = NULL
+    };
+
+    hal_timer_configure(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, config_struct);
+    hal_timer_start(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL);
 }
 
 uint64_t get_millis(){
