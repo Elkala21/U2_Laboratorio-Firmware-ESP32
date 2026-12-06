@@ -41,6 +41,16 @@ static const int timer_intr_source[2][2] = {
     {ETS_TG1_T0_LEVEL_INTR_SOURCE, ETS_TG1_T1_LEVEL_INTR_SOURCE}
 };
 
+#define HAL_IS_MASTER(g,t) (((g) == HAL_MASTER_TIMER_GROUP) && ((t) == HAL_MASTER_TIMER_SEL))
+
+#define HAL_CHECK_TIMER_ARGS(g,t) \do{
+    if((
+        ((g) != G0 && (g) != G1) || ((t) != t0 && (t) != T1) return FW_ERR_INVALID_ARG
+    ))
+} while(0)
+
+static bool master_timer_running = false;
+
 /**
  * @brief   Alimenta al WDT para evitar el reinicio de la tarjeta.
  * @details Actualiza el registro de alimentación del WDT para evitar que la tarjeta se reinicie. 
