@@ -65,18 +65,7 @@ fw_err_t drv_configure_timer(hal_avail_timers_e selected_timer, uint64_t time_us
 }
 
 fw_err_t set_base_timer(){
-    timer_config_t config_struct = {
-        .timer_ticks        = UINT64_MAX,
-        .autoreload         = 0,
-        .divider            = TICK_US_DIVIDER,
-        .ascending_count    = true,
-        .callback_func      = NULL,
-        .free_handle        = NULL
-    };
-    
-    fw_err_t err = hal_timer_configure(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, config_struct);
-    if(err != FW_OK) return err;
-    return hal_timer_start(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL);
+    return hal_master_timer_init();
 }
 
 uint64_t get_millis(){

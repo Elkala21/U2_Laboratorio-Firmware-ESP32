@@ -1,4 +1,5 @@
 #include "hal_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "esp_attr.h"
 /*
 TO-DO LIST:
@@ -35,6 +36,9 @@ static timer_callback_t timer_callback_gt [2][2] ={
     {NULL, NULL}, //G0 = {T0, T1}
     {NULL, NULL}  //G1 = {T0, T1}
 };
+
+static volatile bool master_timer_initialized = false;
+static portMUX_TYPE master_timer_lock = portMUX_INITIALIZER_UNLOCKED;
 
 static const int timer_intr_source[2][2] = {
     {ETS_TG0_T0_LEVEL_INTR_SOURCE, ETS_TG0_T1_LEVEL_INTR_SOURCE},
@@ -266,7 +270,33 @@ fw_err_t hal_timer_get_time_us(avail_timer_groups_e_t timer_group, avail_timer_i
     return FW_OK;
 }
 
+fw_err_t hal_master_timer_init(void){
+    fw_err_t err = FW_OK;
+    portENTER_CRITICAL(&master_timer_lock);
+    if(!master_timer_initialized){
+        timer_config_t cfg = {
+            .timer_ticks = UINT64_MAX,
+            .autoreload = 0,
+            .divider = HAL_MASTER_TIMER_DIVIDER,
+            .ascending_count = true,
+            .callback_func = NULL,
+            .free_handle = NULL
+        };
+        err = hal_timer_configure(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, cfg);
+        if(err == FW_OK) err = hal_timer_start(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL);
+        if(err == FW_OK) master_timer_initialized = true;
+    }
+
+    portEXIT_CRITICAL(&master_timer_lock);
+    return err;
+}
+
 fw_err_t hal_master_timer_get_time_us(uint64_t*time_read_ptr_out){
+    if(!master_timer_initialized){
+        fw_err_t err = hal_master_timer_init();
+        if(err != FW_OK) return err;
+    }
+
     if(!master_timer_running) return FW_ERR_INVALID_STATE;
     return hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, time_read_ptr_out);
 }

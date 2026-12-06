@@ -18,6 +18,7 @@ typedef enum {T0, T1} avail_timer_inGroups_e_t;
 /* G0T0 Que se reserva para la base de tiempo general. No se asigna a usuarios en el HIGH-LAYER. */
 #define HAL_MASTER_TIMER_GROUP  G0
 #define HAL_MASTER_TIMER_SEL    T0
+#define HAL_MASTER_TIMER_DIVIDER    80
 
 typedef void(*timer_callback_t)(void); //Puntero a función sin valor de retorno ni parámetros.
 
@@ -27,11 +28,12 @@ typedef struct {
     uint32_t autoreload; //Revisar si realmente es necesario que sea de 32 bits.
     uint16_t divider; //Reloj resultante = 80MHz/divider
     bool ascending_count;
-    uint32_t intr_source; //Establecer el tipo de interrupcion para LEVEL (Llamada CTE a ISR si no se desactiva) y EDGE (Llamada única que debe desactivarse para llamarse nuevamente)
-    //intr_handler_t timer_isr; //Revisar el tipo de dato que debería tener el puntero a función.
+    uint32_t intr_source; 
     timer_callback_t callback_func; //Puntero a función de callback.
     intr_handle_t *free_handle;
 } timer_config_t;
+
+fw_err_t hal_master_timer_init(void);
 
 fw_err_t hal_timer_alarm_enable(avail_timer_groups_e_t, avail_timer_inGroups_e_t);
 
