@@ -29,11 +29,17 @@ static void sort_group_and_timer(hal_avail_timers_e selected_timer, avail_timer_
     *timer_ptr_out = ((selected_timer == TIMER1 || selected_timer == TIMER3)? T0 : T1);
 }
 
+static bool is_reserved_timer(avail_timer_groups_e_t g, avail_timer_inGroups_e_t t){
+    return ((g == HAL_MASTER_TIMER_GROUP) && (t == HAL_MASTER_TIMER_SEL));
+}
+
+
 void drv_configure_timer(hal_avail_timers_e selected_timer, uint64_t time_us, hal_autoreload_e autoreload_enable, bool counts_up, timer_callback_t app_main_intr_func){
     
     avail_timer_groups_e_t group = 0;
     avail_timer_inGroups_e_t timer = 0; 
     sort_group_and_timer (selected_timer, &group, &timer);
+    if(is_reserved_timer(group, timer)) return; //Timer general: solo se maneja desde HAL.
 
     saved_reset_times[selected_timer] = time_us;
 
@@ -63,6 +69,7 @@ void drv_stop_timer(hal_avail_timers_e selected_timer){
     avail_timer_groups_e_t group = 0;
     avail_timer_inGroups_e_t timer = 0; 
     sort_group_and_timer (selected_timer, &group, &timer);
+    if(is_reserved_timer(group, timer)) return; //Timer general: solo se maneja desde HAL.
 
     hal_timer_stop(group, timer);
 }
@@ -71,6 +78,7 @@ void drv_start_timer(hal_avail_timers_e selected_timer){
     avail_timer_groups_e_t group = 0;
     avail_timer_inGroups_e_t timer = 0; 
     sort_group_and_timer (selected_timer, &group, &timer);
+    if(is_reserved_timer(group, timer)) return; //Timer general: solo se maneja desde HAL.
 
     hal_timer_start(group, timer);
 }
@@ -79,6 +87,7 @@ void drv_restart_timer(hal_avail_timers_e sel_timer){
     avail_timer_groups_e_t group = 0;
     avail_timer_inGroups_e_t timer = 0; 
     sort_group_and_timer (sel_timer, &group, &timer);
+    if(is_reserved_timer(group, timer)) return; //Timer general: solo se maneja desde HAL.
 
     hal_timer_restart(group, timer, saved_reset_times[sel_timer]);
 }
@@ -87,6 +96,7 @@ void drv_reset_timer(hal_avail_timers_e sel_timer){
     avail_timer_groups_e_t group = 0;
     avail_timer_inGroups_e_t timer = 0; 
     sort_group_and_timer (sel_timer, &group, &timer);
+    if(is_reserved_timer(group, timer)) return; //Timer general: solo se maneja desde HAL.
 
     hal_timer_reset(group, timer, saved_reset_times[sel_timer]);
 }
