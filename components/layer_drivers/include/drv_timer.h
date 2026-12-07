@@ -3,11 +3,10 @@
 
 #include "hal_timer.h"
 
-typedef enum{ SECONDS_SCALE = 1, MS_SCALE = 1000, US_SCALE = 1000000} preset_prescales_e;
+typedef enum{ SECONDS_SCALE = 1, MS_SCALE = 1000, US_SCALE = 1000000} preset_prescales_e; /**< Escalas predefinidas. Ticks/seg. Solo US es alcanzable con prescaler. */
 
-/* TIMER1 (G0/T0) es el timer general: está reservado y el driver lo ignora. */
-typedef enum {TIMER1, TIMER2, TIMER3, TIMER4}   hal_avail_timers_e;
-typedef enum {DISABLED, ENABLED}                hal_autoreload_e;
+typedef enum {TIMER1, TIMER2, TIMER3, TIMER4}   hal_avail_timers_e;     /** Timers disponibles para el usuario. TIMER1 corresponde a G0T0, que registra el tiempo genérico, modificar a discreción. */
+typedef enum {DISABLED, ENABLED}                hal_autoreload_e;       /** DISABLED = Single-shot, ENABLED = autorecargarse */
 
 fw_err_t    drv_configure_timer(hal_avail_timers_e selected_timer, uint64_t time_us, hal_autoreload_e autoreload_enable, bool counts_up, timer_callback_t app_main_intr_func);
 fw_err_t    set_base_timer(void);

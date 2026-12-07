@@ -12,7 +12,10 @@
 #include "soc/interrupts.h"
 #include "timer_regs.h"
 
+/** @brief Grupos de timers disponibles */
 typedef enum {G0, G1} avail_timer_groups_e_t;
+
+/** @brief Timers dentro de grupo disponibles */
 typedef enum {T0, T1} avail_timer_inGroups_e_t;
 
 /* G0T0 Que se reserva para la base de tiempo general. No se asigna a usuarios en el HIGH-LAYER. */
@@ -22,15 +25,14 @@ typedef enum {T0, T1} avail_timer_inGroups_e_t;
 
 typedef void(*timer_callback_t)(void); //Puntero a función sin valor de retorno ni parámetros.
 
-/*Inicio de estructura de configuración del timer (WIP)*/
+/** @brief Parámetros de configuración de un timer*/
 typedef struct {
-    uint64_t timer_ticks;
-    uint32_t autoreload; //Revisar si realmente es necesario que sea de 32 bits.
-    uint16_t divider; //Reloj resultante = 80MHz/divider
-    bool ascending_count;
-    uint32_t intr_source; 
-    timer_callback_t callback_func; //Puntero a función de callback.
-    intr_handle_t *free_handle;
+    uint64_t timer_ticks;               /**< Periodo en ticks de 80MHz/divider */
+    uint32_t autoreload;                /**< 1 = Repeat. 0 = Single shot. */
+    uint16_t divider;                   /**< Reloj resultante = 80MHz/divder */
+    bool ascending_count;               /**< False = cuenta descendente */ 
+    timer_callback_t callback_func;     /**< Callback de interrupción. NULL = Sin interrupción. Debe ser IRAM_ATTR*/
+    intr_handle_t *free_handle;         /**< Obligatorio para callback. Ubicación donde se guarda handle de ISR*/
 } timer_config_t;
 
 fw_err_t hal_master_timer_init(void);

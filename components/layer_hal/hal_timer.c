@@ -1,49 +1,22 @@
 #include "hal_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "esp_attr.h"
-/*
-TO-DO LIST:
-URG|IMP
-- Bloquear un timer para conteo general.
-- Reconfigurar el como se reservan las ISRs de los timers para evitar uso del timer general. 
-(Solo permitir al usuario configurar este timer directamente con HAL)
 
-URG|NIMP
-- N/A
-
-NURG|IMP
-- Añadir validación de selección de opciones del usuario.
-- Añadir retorno de errores y revisión parámetros.
-- Formato doxygen.
-
-NURG|NIMP
-- N/A
-*/
-
-//DOYXGEN CHEAT SHEET
-/*
-@brief
-@details
-@param[in]
-@param[out]
-@return 
-
-@author 
-@date
-*/
-
+/** @brief Callbacks de usuario por timer [grupo][timer]. NULL = Sin callback.*/
 static timer_callback_t timer_callback_gt [2][2] ={
     {NULL, NULL}, //G0 = {T0, T1}
     {NULL, NULL}  //G1 = {T0, T1}
 };
 
-static volatile bool master_timer_initialized = false;
-static portMUX_TYPE master_timer_lock = portMUX_INITIALIZER_UNLOCKED;
-
+/** @brief Fuente de interrupción por nivel de cada timer [grupo][timer] */
 static const int timer_intr_source[2][2] = {
     {ETS_TG0_T0_LEVEL_INTR_SOURCE, ETS_TG0_T1_LEVEL_INTR_SOURCE},
     {ETS_TG1_T0_LEVEL_INTR_SOURCE, ETS_TG1_T1_LEVEL_INTR_SOURCE}
 };
+            
+static volatile bool master_timer_initialized = false;                      /**< Indicador de estado de configuración inicial del timer maestro.*/            
+static portMUX_TYPE master_timer_lock = portMUX_INITIALIZER_UNLOCKED;       /**< Bloqueo de otras operaciones hasta que el timer maestro se configure.*/
+static bool master_timer_running = false;                                   /**< Indicador de estado del conteo/run del timer maestro. */
 
 #define HAL_IS_MASTER(g,t) (((g) == HAL_MASTER_TIMER_GROUP) && ((t) == HAL_MASTER_TIMER_SEL))
 
@@ -53,7 +26,6 @@ static const int timer_intr_source[2][2] = {
     ))
 } while(0)
 
-static bool master_timer_running = false;
 
 /**
  * @brief   Alimenta al WDT para evitar el reinicio de la tarjeta.
@@ -73,6 +45,14 @@ static void hal_wdt_feed(avail_timer_groups_e_t timer_group){
     REG32(TIMG_WDTWPROTECT_REG(timer_group)) = ENABLE_WDT_WRITE_PROTECTION;
 }
 
+/**
+ * @brief   Rutina en común para gestionar interrupciones del timer.
+ * @details La rutina en común se encarga de limpiar la bandera de interrupción
+ *          del timer en cuestión y de llamar a su callback correspondiente.
+ *          Nos evita tener que limpiar la bandera en una rutina para cada timer.
+ * @param[in]   g   Grupo del timer que interrumpió.
+ * @param[in]   t   Timer del grupo que interrumpió
+ */
 static void IRAM_ATTR hal_timer_isr_handler(avail_timer_groups_e_t g, avail_timer_inGroups_e_t t){
     REG32(TIMG_INT_CLR_REG(g)) = TIMG_INT_T_BIT(t); //Limpiar INT por nivel.
 
@@ -84,10 +64,13 @@ static void IRAM_ATTR hal_timer_isr_handler(avail_timer_groups_e_t g, avail_time
         timer_callback_gt[g][t]();
 }
 
-void IRAM_ATTR hal_timer00_isr(void*arg){ hal_timer_isr_handler(G0,T0);}
-void IRAM_ATTR hal_timer01_isr(void*arg){ hal_timer_isr_handler(G0,T1);}
-void IRAM_ATTR hal_timer10_isr(void*arg){ hal_timer_isr_handler(G1,T0);}
-void IRAM_ATTR hal_timer11_isr(void*arg){ hal_timer_isr_handler(G1,T1);}
+void IRAM_ATTR hal_timer00_isr(void*arg){ hal_timer_isr_handler(G0,T0);}    //ISR de G0T0. Llama a hal_timer_isr_handler con G0T0.
+void IRAM_ATTR hal_timer01_isr(void*arg){ hal_timer_isr_handler(G0,T1);}    //ISR de G0T1. Llama a hal_timer_isr_handler con G0T1.
+void IRAM_ATTR hal_timer10_isr(void*arg){ hal_timer_isr_handler(G1,T0);}    //ISR de G1T0. Llama a hal_timer_isr_handler con G1T0.
+void IRAM_ATTR hal_timer11_isr(void*arg){ hal_timer_isr_handler(G1,T1);}    //ISR de G1T1. Llama a hal_timer_isr_handler con G1T1.
+
+//NOTA: No permitimos manipular el G0T0 con pura API del high-layer ya que representa una parte crucial de usar funciones de tiempo como get_millis() y delay()
+
 
 /**
  * @brief       Habilitado de alarma del timer.
@@ -141,8 +124,12 @@ fw_err_t hal_timer_clr_int(avail_timer_groups_e_t timer_group, avail_timer_inGro
 }
 
 /**
- * @brief Cargar el contador en el timer, así como valor de alarma.
- * @details Ascendente: Cargar 0 en LO-HI y alarma en time_toLoad. Descendente: cargar time_toLoad en LO-HI y alarma en 0.
+ * @brief       Cargar el contador en el timer, y el valor de alarma.
+ * @details     Ascendente: Cargar 0 en LO-HI y alarma en time_toLoad. Descendente: cargar time_toLoad en LO-HI y alarma en 0.
+ * @param[in]   g               Grupo de timers.
+ * @param[in]   t               Timer dentro del grupo.
+ * @param[in]   time_toLoad     Tiempo a cargar en ticks.
+ * @param[in]   is_ascending    TRUE si timer cuenta incrementandose.
  */
  static void hal_timer_load_timer(avail_timer_groups_e_t g, avail_timer_inGroups_e_t t, uint64_t time_toLoad, bool is_ascending){
     uint64_t load_value  = is_ascending ? 0 : time_toLoad;
@@ -193,6 +180,16 @@ fw_err_t hal_timer_reset(avail_timer_groups_e_t timer_group, avail_timer_inGroup
     return hal_timer_alarm_enable(timer_group, timer_sel);
 }
 
+/**
+ * @brief       Configurar un timer con su periodo, prescaler, sentido de la cuenta, estado de autorecargado e interrupción.
+ * @details     Valida los parámetros antes modificar registros. Deja el timer detenido y con la alarma
+ *              deshabilitada, el usuario debe iniciar el timer con hal_timer_start. Si el timer ya tenía una ISR
+ *              reservada, la libera. Si hay callback, reserva la ISR y habilita la interrupción.
+ *              El timer general (G0/T0) solo se puede configurar sin callback.
+ * @param[in]   timer_group     Grupo de timers seleccionado.
+ * @param[in]   timer_sel       Timer seleccionado dentro del grupo.
+ * @param[in]   config_struct   Parámetros de configuración (ver timer_config_t).
+ */
 fw_err_t hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, timer_config_t config_struct){
     //Revisión de errores
     HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
@@ -257,7 +254,14 @@ fw_err_t hal_timer_configure(avail_timer_groups_e_t timer_group, avail_timer_inG
 }
 
 
-
+/**
+ * @brief       Lee el valor actual del contador del timer.
+ * @details     Primero se actualizan los registros de lectura (UPDATE_REG) y luego lee HI y LO.
+ *              El valor está en ticks: equivale a microsegundos si el divisor es 80.
+ * @param[in]   timer_group         Grupo de timers seleccionado.
+ * @param[in]   timer_sel           Timer seleccionado dentro del grupo.
+ * @param[out]  time_read_ptr_out   Donde se escribe el valor leído, debe ser de 64 bits.
+ */
 fw_err_t hal_timer_get_time_us(avail_timer_groups_e_t timer_group, avail_timer_inGroups_e_t timer_sel, uint64_t*time_read_ptr_out){
     HAL_CHECK_TIMER_ARGS(timer_group, timer_sel);
     if(time_read_ptr_out == NULL) return FW_ERR_INVALID_ARG;
@@ -270,6 +274,10 @@ fw_err_t hal_timer_get_time_us(avail_timer_groups_e_t timer_group, avail_timer_i
     return FW_OK;
 }
 
+/**
+ * @brief   Configura e inicia timer maestro (1 us por tick, ascendente, sin ISR).
+ * @details Solo la primera llamada configura el timer. La invocan automáticamente get_millis() y los delays.
+ */
 fw_err_t hal_master_timer_init(void){
     fw_err_t err = FW_OK;
     portENTER_CRITICAL(&master_timer_lock);
@@ -291,6 +299,11 @@ fw_err_t hal_master_timer_init(void){
     return err;
 }
 
+/**
+ * @brief       Lee el tiempo del timer general, en us.
+ * @details     Inicia el timer general en el primer uso si hace falta.
+ * @param[out]  time_read_ptr_out   Valor leído.
+ */
 fw_err_t hal_master_timer_get_time_us(uint64_t*time_read_ptr_out){
     if(!master_timer_initialized){
         fw_err_t err = hal_master_timer_init();
@@ -301,6 +314,12 @@ fw_err_t hal_master_timer_get_time_us(uint64_t*time_read_ptr_out){
     return hal_timer_get_time_us(HAL_MASTER_TIMER_GROUP, HAL_MASTER_TIMER_SEL, time_read_ptr_out);
 }
 
+/**
+ * @brief       Espera de duración en microsegundos, usando el timer general.
+ * @details     Bloquea el contexto que la llama (no cede la CPU). Alimenta el WDT del grupo 0 cada 20 ms
+ *              para evitar reinicios. Retorna error si el timer general se llegara a detener.
+ * @param[in]   delay_us_ticks  Duración de la espera en microsegundos.
+ */
 fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
     //Revisar en que parte del timer iniciamos la cuenta para el delay
     uint64_t count_start_point = 0;
@@ -324,6 +343,12 @@ fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
     return FW_OK;
 }
 
+/**
+ * @brief       Espera de duración en milisegundos, usando el timer general.
+ * @details     Bloquea el contexto que la llama (no cede la CPU). Alimenta el WDT del grupo 0 cada 20 ms
+ *              para evitar reinicios. Retorna error si el timer general se llegara a detener.
+ * @param[in]   delay_ms  Duración de la espera en milisegundos.
+ */
 fw_err_t hal_delay_ms_ticks(uint64_t delay_ms){
     uint64_t current_ms = 0;
     fw_err_t err = FW_OK;
@@ -334,6 +359,12 @@ fw_err_t hal_delay_ms_ticks(uint64_t delay_ms){
     return err;
 }
 
+/**
+ * @brief       Espera de duración en segundos, usando el timer general.
+ * @details     Bloquea el contexto que la llama (no cede la CPU). Alimenta el WDT del grupo 0 cada 20 ms
+ *              para evitar reinicios. Retorna error si el timer general se llegara a detener.
+ * @param[in]   delay_s  Duración de la espera en segundos.
+ */
 fw_err_t hal_delay_s_ticks(uint64_t delay_s){
     uint64_t current_secs = 0;
     fw_err_t err = FW_OK;
