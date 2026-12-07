@@ -1,3 +1,7 @@
+/**
+ * @author Prueba de git commit y git push.
+ */
+
 #include "hal_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "esp_attr.h"
