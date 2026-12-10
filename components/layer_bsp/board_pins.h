@@ -109,10 +109,10 @@
 #define BOARD_UART_TX_PIN       1   /**< TXD0 - to CH340C RXD   */
 #define BOARD_UART_RX_PIN       3   /**< RXD0 - from CH340C TXD */
 
-/* ======================================================================================================== */
-/*  CH340C control pins (hardware reset / bootloader)                                                       */
-/*  Handled automatically by the Q1/Q2 + R1/R2 circuit. Do not touch them from the application.             */
-/* ======================================================================================================== */
+/* ======================================================================================================= */
+/*  CH340C control pins (hardware reset / bootloader)                                                      */
+/*  Handled automatically by the Q1/Q2 + R1/R2 circuit. Do not touch them from the application.            */
+/* ======================================================================================================= */
 
 #define BOARD_EN_PIN           -1   /**< EN - driven by Q1 (do not use)       */
 #define BOARD_IO0_CTRL_PIN     -1   /**< IO0 control - driven by Q2 (do not use) */
