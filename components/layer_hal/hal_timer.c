@@ -24,10 +24,9 @@ static bool master_timer_running = false;                                   /**<
 
 #define HAL_IS_MASTER(g,t) (((g) == HAL_MASTER_TIMER_GROUP) && ((t) == HAL_MASTER_TIMER_SEL))
 
-#define HAL_CHECK_TIMER_ARGS(g,t) \do{
-    if((
-        ((g) != G0 && (g) != G1) || ((t) != t0 && (t) != T1) return FW_ERR_INVALID_ARG
-    ))
+#define HAL_CHECK_TIMER_ARGS(g,t) do{                                   \
+    if(((g) != G0 && (g) != G1) || ((t) != T0 && (t) != T1))            \
+        return FW_ERR_INVALID_ARG;                                      \
 } while(0)
 
 
@@ -338,7 +337,8 @@ fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
     uint64_t last_wdt_feed = count_start_point;
 
     while(delay_us_ticks > (current_time - count_start_point)){
-        err = hal_master_timer_get_time_us(&current_time)
+        err = hal_master_timer_get_time_us(&current_time);
+        if(err != FW_OK) return err;
         if(current_time-last_wdt_feed >= 20000){
             last_wdt_feed = current_time;
             hal_wdt_feed(G0);
@@ -356,7 +356,7 @@ fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
 fw_err_t hal_delay_ms_ticks(uint64_t delay_ms){
     uint64_t current_ms = 0;
     fw_err_t err = FW_OK;
-    while((current_secs < delay_s) && (err == FW_OK)){
+    while((current_ms < delay_ms) && (err == FW_OK)){
         err = hal_delay_us_ticks(1000);
         current_ms++;
     }
