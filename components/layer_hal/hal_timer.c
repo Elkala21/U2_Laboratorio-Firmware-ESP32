@@ -21,6 +21,8 @@ static const int timer_intr_source[2][2] = {
 static volatile bool master_timer_initialized = false;                      /**< Indicador de estado de configuración inicial del timer maestro.*/            
 static portMUX_TYPE master_timer_lock = portMUX_INITIALIZER_UNLOCKED;       /**< Bloqueo de otras operaciones hasta que el timer maestro se configure.*/
 static bool master_timer_running = false;                                   /**< Indicador de estado del conteo/run del timer maestro. */
+#define WDT_FEED_PERIOD_US 20000                                            /**< Periodo de alimentación del WDT en us. */
+static uint64_t last_wdt_feed_us = 0;                                       /**< Último tiempo en el que se alimentó el WDT, en us. Se actualiza cada 20 ms durante los delays. */
 
 #define HAL_IS_MASTER(g,t) (((g) == HAL_MASTER_TIMER_GROUP) && ((t) == HAL_MASTER_TIMER_SEL))
 
@@ -334,13 +336,11 @@ fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
     //Variable a cambiar para ir revisando el tiempo transcurrido durante el delay
     uint64_t current_time = count_start_point;
 
-    //Variable que revisa el último tiempo en el que el WDT se alimentó
-    uint64_t last_wdt_feed = count_start_point;
-
     while(delay_us_ticks > (current_time - count_start_point)){
-        err = hal_master_timer_get_time_us(&current_time)
-        if(current_time-last_wdt_feed >= 20000){
-            last_wdt_feed = current_time;
+        err = hal_master_timer_get_time_us(&current_time);
+        if(err != FW_OK) return err;
+        if(current_time - last_wdt_feed_us >= WDT_FEED_PERIOD_US){
+            last_wdt_feed_us = current_time;
             hal_wdt_feed(G0);
         }
     }
@@ -356,7 +356,7 @@ fw_err_t hal_delay_us_ticks(uint64_t delay_us_ticks){
 fw_err_t hal_delay_ms_ticks(uint64_t delay_ms){
     uint64_t current_ms = 0;
     fw_err_t err = FW_OK;
-    while((current_secs < delay_s) && (err == FW_OK)){
+    while((current_ms < delay_ms) && (err == FW_OK)){
         err = hal_delay_us_ticks(1000);
         current_ms++;
     }
