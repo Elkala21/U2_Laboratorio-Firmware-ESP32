@@ -26,10 +26,9 @@ static uint64_t last_wdt_feed_us = 0;                                       /**<
 
 #define HAL_IS_MASTER(g,t) (((g) == HAL_MASTER_TIMER_GROUP) && ((t) == HAL_MASTER_TIMER_SEL))
 
-#define HAL_CHECK_TIMER_ARGS(g,t) \do{
-    if((
-        ((g) != G0 && (g) != G1) || ((t) != t0 && (t) != T1) return FW_ERR_INVALID_ARG
-    ))
+#define HAL_CHECK_TIMER_ARGS(g,t) do{                                   \
+    if(((g) != G0 && (g) != G1) || ((t) != T0 && (t) != T1))            \
+        return FW_ERR_INVALID_ARG;                                      \
 } while(0)
 
 
